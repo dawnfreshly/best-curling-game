@@ -306,7 +306,8 @@ function stageShot(name) {
   demoSheet();
   if (name === 'cover') { state.mode = 'aim'; state.aim = { angle: -0.012, power: 398, spin: 1 }; }
   if (name === 'aim') {
-    state.mode = 'aim'; state.aim = { angle: 0.02, power: 505, spin: -1 };
+    state.mode = 'aim'; state.aim = { angle: -0.02, power: 505, spin: -1 };
+    state.stones[4].y += 84; // guard sits low; the takeout line is open
     state.message = 'Your stone 6 of 8 — takeout weight called';
     state.commentary = 'Hit and stay, skip!';
   }
