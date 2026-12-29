@@ -21,6 +21,13 @@ with its path ribbon, and a scarf-waving home crowd bounces in the
 stands whenever granite cracks, under banners and aurora reflected
 in the ice.
 
+No two ends play alike: the ice-maker's report changes every end and
+sits on the scoreboard — keen ice runs fast, heavy ice eats weight,
+swingy ice bends late and hard, frosty ice straightens early so the
+sweepers decide. Drag and curl truly change for both rinks (the aim
+preview and the Ember skip read the same ice), the sheet takes the
+report's tint, and the shot presets re-weight themselves for it.
+
 Controls: mouse aims · wheel / W S weight · Q E turn · A D fine aim ·
 1–4 shot presets · click / SPACE delivers · hold mouse / SPACE to
 sweep · V replay · T coach card · H help · M mute · P pause ·

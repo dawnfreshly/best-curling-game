@@ -1,8 +1,8 @@
 // Aurora Sheet — match flow and input. You skip Aurora against the Ember
 // rink over a set number of ends, eight stones a side, hammer to the team
 // that did not score. Aim, weight, turn, delivery, sweeping, scoring.
-import { VIEW, SHEET, TEAMS, PHYSICS, SHOT_PRESETS, weightName } from './config.js';
-import { makeStone, stepStones, scoreHouse, shotStone, anyMoving, stoneSpeed } from './physics.js';
+import { VIEW, SHEET, TEAMS, PHYSICS, SHOT_PRESETS, ICE_CONDITIONS, weightName } from './config.js';
+import { makeStone, stepStones, scoreHouse, shotStone, anyMoving, stoneSpeed, setIce } from './physics.js';
 import { chooseShot } from './ai.js';
 import { drawScene } from './render.js';
 import { initAudio, setSlide, clack, chime, click, toggleMute } from './audio.js';
@@ -20,7 +20,7 @@ const state = {
   trail: [], brushMarks: [], particles: [], shotStone: null, lastEnd: null,
   difficulty: 'club', stats: { drawsIn: 0, takeouts: 0, swept: 0, biggestEnd: 0 },
   aiTimer: 0, guardSnapshot: null, hitThisShot: false, mouseDown: false, spaceDown: false,
-  preset: null, tutorial: true, excitement: 0,
+  preset: null, tutorial: true, excitement: 0, ice: ICE_CONDITIONS[0],
   replay: null, lastReplay: null, replayReturn: null,
 };
 window.__aurora = state; // handy for play-testing in the console
@@ -36,8 +36,19 @@ function startEnd() {
   state.stones = []; state.thrown = [0, 0]; state.delivered = null;
   state.trail = []; state.brushMarks = []; state.particles = [];
   state.turnTeam = 1 - state.hammer; // hammer throws last
+  // The ice-maker's report: end 1 is true ice, then the sheet changes
+  // character every end (never the same report twice running).
+  if (state.end === 1) state.ice = ICE_CONDITIONS[0];
+  else {
+    let next = state.ice;
+    while (next === state.ice) {
+      next = ICE_CONDITIONS[Math.floor(rng() * ICE_CONDITIONS.length)];
+    }
+    state.ice = next;
+  }
+  setIce(state.ice);
   state.message = `End ${state.end} — ${TEAMS[state.hammer].name} has the hammer`;
-  state.commentary = state.hammer === 0 ? 'Last stone is yours. Build the end.' : 'Ember holds hammer — steal if you can.';
+  state.commentary = `Ice report: ${state.ice.name.toLowerCase()} — ${state.ice.note}.`;
   beginTurn();
 }
 
@@ -303,12 +314,15 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { if (e.key === ' ') state.spaceDown = false; });
 
 // One key calls the shot like a skip: weight, starting line and turn.
+// The call is re-weighted for the end's ice: stopping distance grows with
+// speed squared over drag, and a swingy sheet wants a wider starting line.
 function applyPreset(preset) {
   state.preset = preset.name;
-  state.aim.power = preset.power;
+  state.aim.power = clampPower(Math.round(preset.power * Math.sqrt(state.ice.drag)));
   state.aim.spin = preset.spin;
-  state.aim.angle = Math.atan2(preset.aimY, SHEET.teeX - SHEET.hackX) * 0.55;
-  state.commentary = `${preset.name} called — ${preset.blurb}. Fine-tune, then deliver.`;
+  const aimY = preset.aimY - (state.ice.curl - 1) * 42 * preset.spin;
+  state.aim.angle = Math.atan2(aimY, SHEET.teeX - SHEET.hackX) * 0.55;
+  state.commentary = `${preset.name} called on ${state.ice.name.toLowerCase()} — ${preset.blurb}.`;
   click();
 }
 
@@ -336,11 +350,13 @@ function place(team, x, y, angle = 0) {
 function demoSheet() {
   state.stones = []; state.thrown = [5, 5]; state.scores = [3, 2];
   state.end = 3; state.hammer = 0; state.turnTeam = 0;
+  state.ice = ICE_CONDITIONS.find((c) => c.id === 'swingy');
+  setIce(state.ice);
   place(0, SHEET.teeX - 18, SHEET.teeY + 22, 0.7);
   place(1, SHEET.teeX + 44, SHEET.teeY - 38, 2.1);
   place(0, SHEET.teeX - 96, SHEET.teeY - 74, 1.2);
   place(1, SHEET.teeX - 150, SHEET.teeY + 58, 2.8);
-  place(0, SHEET.hogX + 150, SHEET.teeY - 8, 0.3);   // centre guard
+  place(0, SHEET.hogX + 150, SHEET.teeY - 44, 0.3);  // centre guard, draw curls past it
   place(1, SHEET.teeX + 96, SHEET.teeY + 84, 1.9);
   place(0, SHEET.teeX - 40, SHEET.teeY + 118, 2.4);
   place(1, SHEET.hogX + 230, SHEET.teeY + 96, 0.9);
@@ -352,15 +368,16 @@ function demoSheet() {
   state.trail = [];
   for (let i = 0; i < 40; i++) state.trail.push({ x: 470 + i * 9, y: SHEET.teeY - 4 + Math.sin(i / 6) * 9, age: i * 0.18 });
   state.message = 'End 3 — Aurora has the hammer';
-  state.commentary = 'Aurora lying one behind the guard.';
+  state.commentary = 'Swingy ice — Aurora lying one behind the guard.';
   refreshShotStone();
 }
 
 function stageShot(name) {
   demoSheet();
   if (name === 'cover') {
-    state.mode = 'aim'; state.aim = { angle: -0.012, power: 396, spin: 1 };
-    state.preset = 'Draw'; state.tutorial = true; state.excitement = 0.55;
+    state.mode = 'aim'; state.tutorial = true; state.excitement = 0.55;
+    applyPreset(SHOT_PRESETS[1]); // draw call, re-weighted for swingy ice
+    state.commentary = 'Swingy ice — play the draw wide, skip!';
   }
   if (name === 'aim') {
     state.mode = 'aim'; state.aim = { angle: -0.02, power: 505, spin: -1 };

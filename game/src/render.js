@@ -12,7 +12,7 @@ let iceLayer = null;
 export function drawScene(ctx, state, time) {
   drawBackdrop(ctx, time);
   drawCrowd(ctx, state, time);
-  drawSheet(ctx, time);
+  drawSheet(ctx, time, state);
   drawBrushTrail(ctx, state);
   if (state.mode === 'aim') drawAimPreview(ctx, state);
   if (state.mode === 'replay' && state.lastReplay) drawReplay(ctx, state);
@@ -77,7 +77,7 @@ function drawReplayBanner(ctx, state) {
 
 // First-aim coach card: the four things a new skip must know, on the ice.
 function drawTutorial(ctx) {
-  panel(ctx, 52, 150, 330, 196, 'rgba(7,26,48,.93)');
+  panel(ctx, 52, 150, 330, 218, 'rgba(7,26,48,.93)');
   ctx.textAlign = 'left'; ctx.fillStyle = '#7fe7d8';
   ctx.font = `800 17px ${SANS}`;
   ctx.fillText('SKIP’S FIRST STONE', 74, 182);
@@ -89,9 +89,11 @@ function drawTutorial(ctx) {
     'Wheel  set the weight',
     'Q / E  choose the curl',
     'Click  deliver — then hold to sweep!',
+    '❄ Ice changes every end — read',
+    '       the report on the scoreboard',
     'V replays your last stone · T hides this',
   ];
-  rows.forEach((r, i) => ctx.fillText(r, 74, 212 + i * 20));
+  rows.forEach((r, i) => ctx.fillText(r, 74, 208 + i * 19));
 }
 
 function drawBackdrop(ctx, time) {
@@ -147,7 +149,7 @@ function buildIce() {
   c.restore();
 }
 
-function drawSheet(ctx, time = 0) {
+function drawSheet(ctx, time = 0, state = null) {
   if (!iceLayer) buildIce();
   const { left, right, top, bottom, teeX, teeY } = SHEET;
   ctx.save();
@@ -156,6 +158,14 @@ function drawSheet(ctx, time = 0) {
   ctx.fillStyle = '#cfe4f2'; ctx.fill();
   ctx.restore();
   ctx.drawImage(iceLayer, 0, 0);
+  // The end's ice tints the sheet: swingy runs pink, heavy runs amber.
+  if (state && state.ice && state.ice.id !== 'true') {
+    ctx.save();
+    roundRect(ctx, left, top, right - left, bottom - top, 18); ctx.clip();
+    ctx.globalAlpha = 0.07; ctx.fillStyle = state.ice.color;
+    ctx.fillRect(left, top, right - left, bottom - top);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
   // Aurora reflected in the polished ice, drifting slowly down-sheet.
   ctx.save();
   roundRect(ctx, left, top, right - left, bottom - top, 18); ctx.clip();
@@ -342,6 +352,15 @@ function drawScoreboard(ctx, state) {
   ctx.fillText('Aurora Sheet', 58, y + 34);
   ctx.font = `600 14px ${SANS}`; ctx.fillStyle = '#9fc6e8';
   ctx.fillText(state.mode === 'menu' ? 'curling under the northern lights' : state.message, 58, y + 58);
+  // Ice report chip: the sheet's character this end, always on the board.
+  if (state.ice) {
+    const label = `❄ ${state.ice.name.toUpperCase()} · CURL ×${state.ice.curl.toFixed(2)}`;
+    roundRect(ctx, 248, y + 12, 204, 27, 13);
+    ctx.fillStyle = 'rgba(22,50,79,.9)'; ctx.fill();
+    ctx.strokeStyle = state.ice.color; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = state.ice.color; ctx.font = `800 12.5px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.fillText(label, 350, y + 30); ctx.textAlign = 'left';
+  }
   // Team scores with hammer and stones in hand.
   TEAMS.forEach((team, i) => {
     const x = 470 + i * 300;
@@ -467,11 +486,13 @@ function drawHelp(ctx) {
     ['Guards', 'Free-guard zone: an opposing guard may not be removed by the first'],
     ['', 'four stones of the end — try it and the guard is replaced, yours burned.'],
     ['Presets', '1 guard · 2 draw · 3 takeout · 4 peel — the skip calls, you fine-tune.'],
+    ['Ice', 'The report changes every end: keen runs fast, heavy eats weight,'],
+    ['', 'swingy bends late, frosty straightens. Presets re-weight for it.'],
     ['Keys', 'H help · M mute · P pause · R new match · V replay · T coach card.'],
   ];
   rows.forEach(([k, v], i) => {
-    ctx.fillStyle = '#ffd166'; ctx.font = `800 16px ${SANS}`; ctx.fillText(k, 340, 204 + i * 34);
-    ctx.fillStyle = '#c9e4f6'; ctx.font = `500 16px ${SANS}`; ctx.fillText(v, 438, 204 + i * 34);
+    ctx.fillStyle = '#ffd166'; ctx.font = `800 15px ${SANS}`; ctx.fillText(k, 340, 196 + i * 29);
+    ctx.fillStyle = '#c9e4f6'; ctx.font = `500 15px ${SANS}`; ctx.fillText(v, 438, 196 + i * 29);
   });
   ctx.textAlign = 'center'; ctx.fillStyle = '#7fe7d8'; ctx.font = `700 17px ${SANS}`;
   ctx.fillText('press H or click to return to the ice', VIEW.width / 2, 592);

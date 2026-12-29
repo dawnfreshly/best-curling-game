@@ -1,7 +1,14 @@
 // Stone physics: ice drag, the curl of a turning stone, and collisions.
 // A stone is {x, y, vx, vy, spin, team, moving, dead}; spin is -1, 0 or +1
 // (the handle turn chosen at delivery) and bends the path more as it slows.
-import { SHEET, PHYSICS } from './config.js';
+import { SHEET, PHYSICS, ICE_CONDITIONS } from './config.js';
+
+// The end's ice report, applied to every stone on the sheet — the aim
+// preview and the AI skip simulate through the same multipliers, so what
+// the dotted line promises is what the ice delivers.
+let ice = ICE_CONDITIONS[0];
+export function setIce(condition) { ice = condition || ICE_CONDITIONS[0]; }
+export function currentIce() { return ice; }
 
 export function makeStone(team, x, y) {
   return { team, x, y, vx: 0, vy: 0, spin: 0, angle: 0, moving: false, dead: false, swept: 0 };
@@ -22,10 +29,10 @@ export function stepStones(stones, dt, sweeping, delivered) {
       const speed = stoneSpeed(s);
       if (speed <= PHYSICS.stopSpeed) { s.vx = s.vy = 0; s.moving = false; continue; }
       const swept = sweeping && s === delivered;
-      const drag = swept ? PHYSICS.sweptFriction : PHYSICS.friction;
+      const drag = (swept ? PHYSICS.sweptFriction : PHYSICS.friction) * ice.drag;
       const ux = s.vx / speed, uy = s.vy / speed;
       // Curl grows as the stone slows: a late, decisive bend, like real ice.
-      const curlAmt = (swept ? PHYSICS.sweptCurl : PHYSICS.curl) * s.spin *
+      const curlAmt = (swept ? PHYSICS.sweptCurl : PHYSICS.curl) * ice.curl * s.spin *
         Math.min(1.6, 260 / Math.max(90, speed));
       s.vx += (-ux * drag - uy * curlAmt) * h;
       s.vy += (-uy * drag + ux * curlAmt) * h;

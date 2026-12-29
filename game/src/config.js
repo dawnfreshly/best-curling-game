@@ -27,6 +27,27 @@ export const PHYSICS = {
   minPower: 250, maxPower: 640, // delivery speed range, px/s
 };
 
+// Ice conditions: no two ends play alike. Each end the ice-maker's report
+// scales the drag and the curl for both rinks — keen ice runs fast and
+// straight, heavy ice eats weight, swingy ice bends late and hard, and a
+// frosty sheet straightens early so sweeping decides. The first end is
+// always true ice while both skips find their weight; after that the
+// report is drawn fresh (never the same twice in a row) and the shot
+// presets re-weight themselves for it. `drag`/`curl` are multipliers on
+// PHYSICS; `note` is the skip's one-line read of the sheet.
+export const ICE_CONDITIONS = [
+  { id: 'true', name: 'True ice', drag: 1, curl: 1, color: '#7fe7d8',
+    note: 'honest ice — trust your weight' },
+  { id: 'keen', name: 'Keen ice', drag: 0.9, curl: 0.92, color: '#8fd0ff',
+    note: 'fast sheet — ease off the weight' },
+  { id: 'heavy', name: 'Heavy ice', drag: 1.13, curl: 1.06, color: '#ffd166',
+    note: 'slow sheet — give it more leg' },
+  { id: 'swingy', name: 'Swingy ice', drag: 0.97, curl: 1.38, color: '#ff9de2',
+    note: 'big late curl — play it wide' },
+  { id: 'frosty', name: 'Frosty ice', drag: 1.06, curl: 0.72, color: '#c9e4f6',
+    note: 'straightens early — sweepers earn it' },
+];
+
 export const DIFFICULTY = {
   rookie:   { label: 'Rookie',   aimError: 0.020, powerError: 26, plan: 0.55 },
   club:     { label: 'Club',     aimError: 0.010, powerError: 14, plan: 0.8 },
