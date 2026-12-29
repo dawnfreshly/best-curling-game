@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Aurora Sheet: a complete offline curling match under the northern lights.">
 <title>Aurora Sheet — curling under the northern lights</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -10,6 +11,7 @@
 <main id="rink">
   <canvas id="ice" width="1280" height="720" aria-label="Aurora Sheet curling game"></canvas>
   <p id="fallback">Aurora Sheet needs a desktop browser with canvas and JavaScript.</p>
+  <noscript><p id="noscript">Aurora Sheet needs JavaScript enabled to take to the ice.</p></noscript>
 </main>
 <script type="module" src="src/game.js"></script>
 </body>

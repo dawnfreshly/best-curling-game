@@ -11,3 +11,4 @@ body {
   box-shadow: 0 24px 70px rgba(0, 0, 0, .65); cursor: crosshair; touch-action: none;
 }
 #fallback { display: none; color: #c9e4f6; text-align: center; }
+#noscript { color: #c9e4f6; text-align: center; font-size: 18px; padding: 24px; }

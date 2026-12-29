@@ -18,6 +18,9 @@ Controls: mouse aims · wheel / W S weight · Q E turn · A D fine aim ·
 click / SPACE delivers · hold mouse / SPACE to sweep · H help · M mute ·
 P pause · R new match.
 
+Rules calls (free-guard zone, hog-line violations) stay on the control
+deck until the next stone, so a burned stone never passes unexplained.
+
 ## Run it
 
 ```sh

@@ -4,7 +4,11 @@
 let ctx = null, master = null, rumbleGain = null, sweepGain = null, muted = false;
 
 export function initAudio() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) {
+    // Browsers may refuse before a user gesture; the next press retries.
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    return;
+  }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();

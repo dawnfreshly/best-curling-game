@@ -1,7 +1,7 @@
 // The Ember skip: it reads the house, tries candidate deliveries on a copy
 // of the sheet with the real physics, and calls the shot that leaves the
 // best position — a draw behind a guard, a takeout, a freeze, a peel.
-import { SHEET, DIFFICULTY } from './config.js';
+import { SHEET, DIFFICULTY, PHYSICS } from './config.js';
 import { makeStone, stepStones, scoreHouse, anyMoving } from './physics.js';
 
 function cloneStones(stones) {
@@ -65,7 +65,9 @@ export function chooseShot(stones, team, stonesLeft, difficulty, rng) {
     }
   }
   const angle = best.angle + (rng() * 2 - 1) * level.aimError;
-  const power = best.power + (rng() * 2 - 1) * level.powerError;
+  // Execution error may not push a delivery outside the legal weight range.
+  const power = Math.max(PHYSICS.minPower, Math.min(PHYSICS.maxPower,
+    best.power + (rng() * 2 - 1) * level.powerError));
   return { angle, power, spin: best.spin, call: nameCall(stones, team, power, stonesLeft) };
 }
 

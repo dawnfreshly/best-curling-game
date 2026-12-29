@@ -51,7 +51,8 @@ function collide(stones, events) {
       const b = stones[j]; if (b.dead) continue;
       const dx = b.x - a.x, dy = b.y - a.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 >= min * min || d2 === 0) continue;
+      if (d2 >= min * min) continue;
+      if (d2 === 0) { b.x += min / 2; a.x -= min / 2; continue; } // exact overlap
       const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
       const overlap = (min - d) / 2;
       a.x -= nx * overlap; a.y -= ny * overlap;

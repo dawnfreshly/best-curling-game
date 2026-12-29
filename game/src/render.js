@@ -310,8 +310,11 @@ function drawControlDeck(ctx, state) {
     ctx.fillStyle = '#9fc6e8'; ctx.font = `600 15px ${SANS}`;
     ctx.fillText('H help · M mute · P pause · R restart match — a full game: 8 stones a side, hammer to the team that did not score.', 58, y + 52);
   }
-  ctx.textAlign = 'right'; ctx.fillStyle = '#ffd166'; ctx.font = `700 15px ${SANS}`;
-  ctx.fillText(state.commentary || '', VIEW.width - 58, y + 30);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#ffd166';
+  // Long rules calls shrink a touch so they never run off the deck.
+  const note = state.commentary || '';
+  ctx.font = `700 ${note.length > 52 ? 13 : 15}px ${SANS}`;
+  ctx.fillText(note, VIEW.width - 58, y + 30);
 }
 
 function drawMenu(ctx, state, time) {

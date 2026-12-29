@@ -70,7 +70,6 @@ function deliver(team, angle, power, spin) {
   state.mode = 'slide';
   state.trail = [{ x: stone.x, y: stone.y, age: 0 }];
   state.message = `${TEAMS[team].name} delivers — ${weightName(power).toLowerCase()}`;
-  if (team === 0 && power < 455) state.stats.drawsIn += 0; // counted at rest
 }
 
 function isGuard(s) {
@@ -81,6 +80,7 @@ function isGuard(s) {
 function finishShot() {
   const stone = state.delivered;
   setSlide(0, false);
+  let ruling = ''; // a rules call worth keeping on screen over the score line
   // Free-guard rule: a removed opposing guard is replaced, delivery burned.
   if (state.guardSnapshot) {
     for (const g of state.guardSnapshot) {
@@ -88,7 +88,7 @@ function finishShot() {
         g.stone.dead = false; g.stone.x = g.x; g.stone.y = g.y;
         g.stone.vx = g.stone.vy = 0; g.stone.moving = false;
         stone.dead = true;
-        state.commentary = 'Free-guard zone! Guard replaced, your stone burned.';
+        ruling = 'Free-guard zone! Guard replaced, stone burned.';
         chime(false);
       }
     }
@@ -97,7 +97,7 @@ function finishShot() {
   // Hog-line violation: a stone that stops short without touching anything.
   if (!stone.dead && !state.hitThisShot && stone.x < SHEET.hogX) {
     stone.dead = true;
-    state.commentary = 'Hogged it — short of the hog line, stone removed.';
+    ruling = 'Hogged it — short of the hog line, stone removed.';
     chime(false);
   }
   if (stone.team === 0 && !stone.dead) {
@@ -108,8 +108,8 @@ function finishShot() {
   refreshShotStone();
   const live = scoreHouse(state.stones);
   if (state.thrown[0] + state.thrown[1] >= 16) return finishEnd(live);
-  state.commentary = live.team === -1 ? 'House still blank.' :
-    `${TEAMS[live.team].name} lying ${live.points}.`;
+  state.commentary = ruling || (live.team === -1 ? 'House still blank.' :
+    `${TEAMS[live.team].name} lying ${live.points}.`);
   state.turnTeam = 1 - state.turnTeam;
   beginTurn();
 }

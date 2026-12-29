@@ -33,7 +33,8 @@ export const DIFFICULTY = {
   champion: { label: 'Champion', aimError: 0.0045, powerError: 7, plan: 1 },
 };
 
-// Weight names a skip would call, by delivery speed.
+// Weight names a skip would call, by delivery speed in px/s. The bands
+// match the zones marked on the control deck's power meter.
 export function weightName(speed) {
   if (speed < 330) return 'Guard weight';
   if (speed < 415) return 'Draw weight';
