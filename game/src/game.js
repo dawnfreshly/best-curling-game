@@ -1,7 +1,7 @@
 // Aurora Sheet — match flow and input. You skip Aurora against the Ember
 // rink over a set number of ends, eight stones a side, hammer to the team
 // that did not score. Aim, weight, turn, delivery, sweeping, scoring.
-import { VIEW, SHEET, TEAMS, PHYSICS, weightName } from './config.js';
+import { VIEW, SHEET, TEAMS, PHYSICS, SHOT_PRESETS, weightName } from './config.js';
 import { makeStone, stepStones, scoreHouse, shotStone, anyMoving, stoneSpeed } from './physics.js';
 import { chooseShot } from './ai.js';
 import { drawScene } from './render.js';
@@ -20,6 +20,8 @@ const state = {
   trail: [], brushMarks: [], particles: [], shotStone: null, lastEnd: null,
   difficulty: 'club', stats: { drawsIn: 0, takeouts: 0, swept: 0, biggestEnd: 0 },
   aiTimer: 0, guardSnapshot: null, hitThisShot: false, mouseDown: false, spaceDown: false,
+  preset: null, tutorial: true, excitement: 0,
+  replay: null, lastReplay: null, replayReturn: null,
 };
 window.__aurora = state; // handy for play-testing in the console
 
@@ -66,10 +68,20 @@ function deliver(team, angle, power, spin) {
     .map((s) => ({ stone: s, x: s.x, y: s.y })) : null;
   state.stones.push(stone);
   state.delivered = stone; state.hitThisShot = false;
+  // Record every stone's path so the shot can be replayed with V.
+  state.replay = { team, frames: [], t: 0 };
+  snapshotReplay();
   state.thrown[team]++;
   state.mode = 'slide';
   state.trail = [{ x: stone.x, y: stone.y, age: 0 }];
   state.message = `${TEAMS[team].name} delivers — ${weightName(power).toLowerCase()}`;
+}
+
+function snapshotReplay() {
+  if (!state.replay) return;
+  state.replay.frames.push(state.stones.map((s) => ({
+    team: s.team, x: s.x, y: s.y, angle: s.angle, dead: s.dead,
+  })));
 }
 
 function isGuard(s) {
@@ -80,6 +92,10 @@ function isGuard(s) {
 function finishShot() {
   const stone = state.delivered;
   setSlide(0, false);
+  if (state.replay && state.replay.frames.length > 4) {
+    state.lastReplay = state.replay;
+  }
+  state.replay = null;
   let ruling = ''; // a rules call worth keeping on screen over the score line
   // Free-guard rule: a removed opposing guard is replaced, delivery burned.
   if (state.guardSnapshot) {
@@ -155,7 +171,13 @@ function update(dt, time) {
   for (const m of state.brushMarks) m.age += dt;
   state.brushMarks = state.brushMarks.filter((m) => m.age < 14);
   for (const t of state.trail) t.age += dt;
+  state.excitement = Math.max(0, state.excitement - dt * 0.45);
 
+  if (state.mode === 'replay' && state.lastReplay) {
+    state.lastReplay.t = (state.lastReplay.t || 0) + dt * 42; // frames per second
+    if (state.lastReplay.t >= state.lastReplay.frames.length + 24) endReplay();
+    return;
+  }
   if (state.mode === 'aiThink') {
     state.aiTimer -= dt;
     if (state.aiTimer <= 0) deliver(1, state.aim.angle, state.aim.power, state.aim.spin);
@@ -168,12 +190,14 @@ function update(dt, time) {
   const aiSweep = stone.team === 1 && stoneSpeed(stone) < 300 && stone.x > SHEET.hogX - 160;
   state.sweeping = !!(playerSweep || aiSweep);
   const events = stepStones(state.stones, dt, state.sweeping, stone);
+  snapshotReplay();
   for (const e of events) {
     if (e.type === 'hit') {
       state.hitThisShot = true;
       clack(e.force);
       if (stone.team === 0 && e.force > 120) state.stats.takeouts++;
       burst(e.x, e.y, '#ffffff', Math.min(16, 4 + e.force / 22));
+      state.excitement = Math.min(1, state.excitement + e.force / 320);
       if (e.force > 240) state.commentary = 'What a crack of granite!';
     }
   }
@@ -234,7 +258,11 @@ function press() {
   if (state.mode === 'help') { state.mode = state.returnMode || 'aim'; return; }
   if (state.mode === 'endSummary') return nextEnd();
   if (state.mode === 'matchEnd') { state.mode = 'menu'; demoSheet(); return; }
-  if (state.mode === 'aim') deliver(0, state.aim.angle, state.aim.power, state.aim.spin);
+  if (state.mode === 'replay') return endReplay();
+  if (state.mode === 'aim') {
+    state.tutorial = false;
+    deliver(0, state.aim.angle, state.aim.power, state.aim.spin);
+  }
 }
 
 window.addEventListener('keydown', (e) => {
@@ -251,6 +279,8 @@ window.addEventListener('keydown', (e) => {
     state.returnMode = state.mode; state.mode = 'paused';
   } else if (k === 'p' && state.mode === 'paused') state.mode = state.returnMode;
   if (k === 'r') { state.mode = 'menu'; demoSheet(); }
+  if (k === 'v') { if (state.mode === 'replay') endReplay(); else startReplay(); }
+  if (k === 't') state.tutorial = !state.tutorial;
   if (state.mode === 'menu') {
     const levels = ['rookie', 'club', 'champion'];
     let i = levels.indexOf(state.difficulty);
@@ -266,9 +296,33 @@ window.addEventListener('keydown', (e) => {
     if (k === 's') state.aim.power = clampPower(state.aim.power - 8);
     if (k === 'a') state.aim.angle -= 0.0022;
     if (k === 'd') state.aim.angle += 0.0022;
+    const preset = SHOT_PRESETS.find((p) => p.key === k);
+    if (preset) applyPreset(preset);
   }
 });
 window.addEventListener('keyup', (e) => { if (e.key === ' ') state.spaceDown = false; });
+
+// One key calls the shot like a skip: weight, starting line and turn.
+function applyPreset(preset) {
+  state.preset = preset.name;
+  state.aim.power = preset.power;
+  state.aim.spin = preset.spin;
+  state.aim.angle = Math.atan2(preset.aimY, SHEET.teeX - SHEET.hackX) * 0.55;
+  state.commentary = `${preset.name} called — ${preset.blurb}. Fine-tune, then deliver.`;
+  click();
+}
+
+function startReplay() {
+  if (!state.lastReplay || state.mode === 'slide' || state.mode === 'replay') return;
+  state.replayReturn = state.mode;
+  state.lastReplay.t = 0;
+  state.mode = 'replay';
+}
+
+function endReplay() {
+  state.mode = state.replayReturn || 'aim';
+  if (state.mode === 'aiThink') state.aiTimer = Math.max(state.aiTimer, 0.6);
+}
 
 function clampPower(p) {
   return Math.max(PHYSICS.minPower, Math.min(PHYSICS.maxPower, p));
@@ -304,7 +358,10 @@ function demoSheet() {
 
 function stageShot(name) {
   demoSheet();
-  if (name === 'cover') { state.mode = 'aim'; state.aim = { angle: -0.012, power: 398, spin: 1 }; }
+  if (name === 'cover') {
+    state.mode = 'aim'; state.aim = { angle: -0.012, power: 396, spin: 1 };
+    state.preset = 'Draw'; state.tutorial = true; state.excitement = 0.55;
+  }
   if (name === 'aim') {
     state.mode = 'aim'; state.aim = { angle: -0.02, power: 505, spin: -1 };
     state.stones[4].y += 84; // guard sits low; the takeout line is open
@@ -318,6 +375,22 @@ function stageShot(name) {
     state.delivered = s; state.thrown = [6, 5];
     state.message = 'Your stone is away — sweep it home!';
     state.commentary = 'Hard! Hard! Hold the line!';
+  }
+  if (name === 'replay') {
+    // Stage a genuine replay: frames of a draw curling in behind the guard.
+    state.mode = 'replay'; state.replayReturn = 'aim'; state.tutorial = false;
+    const base = state.stones.map((s) => ({ team: s.team, x: s.x, y: s.y, angle: s.angle, dead: false }));
+    const frames = [];
+    for (let i = 0; i <= 90; i++) {
+      const f = i / 90, ease = 1 - Math.pow(1 - f, 2.2);
+      const x = SHEET.hackX + (SHEET.teeX - 30 - SHEET.hackX) * ease;
+      const y = SHEET.teeY - 58 + 84 * Math.pow(f, 2.4);
+      frames.push([...base, { team: 0, x, y, angle: f * 5.2, dead: false }]);
+    }
+    state.lastReplay = { team: 0, frames, t: 74 };
+    state.message = 'Replay — the draw that stole the end';
+    state.commentary = 'Watch it curl behind the guard…';
+    state.excitement = 0.8;
   }
   if (name === 'score') {
     state.mode = 'endSummary';

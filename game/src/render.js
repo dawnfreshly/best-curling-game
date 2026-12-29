@@ -1,8 +1,9 @@
 // Rendering: an aurora-lit sheet seen from above, granite stones with team
 // handles, brush trails, and a scoreboard in the sport's own spirit — ends,
 // hammer, stones in hand, and the running score always on screen.
-import { VIEW, SHEET, TEAMS, PHYSICS, weightName } from './config.js';
+import { VIEW, SHEET, TEAMS, PHYSICS, SHOT_PRESETS, weightName } from './config.js';
 import { predictPath, scoreHouse } from './physics.js';
+import { isMuted } from './audio.js';
 
 const DISPLAY = '"Iowan Old Style", "Palatino Linotype", Georgia, serif';
 const SANS = '"Avenir Next", "Segoe UI", system-ui, sans-serif';
@@ -10,10 +11,12 @@ let iceLayer = null;
 
 export function drawScene(ctx, state, time) {
   drawBackdrop(ctx, time);
-  drawSheet(ctx);
+  drawCrowd(ctx, state, time);
+  drawSheet(ctx, time);
   drawBrushTrail(ctx, state);
   if (state.mode === 'aim') drawAimPreview(ctx, state);
-  for (const s of state.stones) if (!s.dead) drawStone(ctx, s, state);
+  if (state.mode === 'replay' && state.lastReplay) drawReplay(ctx, state);
+  else for (const s of state.stones) if (!s.dead) drawStone(ctx, s, state);
   if (state.delivered && state.delivered.moving) drawSweepers(ctx, state, time);
   drawParticles(ctx, state);
   drawScoreboard(ctx, state);
@@ -23,6 +26,72 @@ export function drawScene(ctx, state, time) {
   if (state.mode === 'endSummary') drawEndSummary(ctx, state);
   if (state.mode === 'matchEnd') drawMatchEnd(ctx, state);
   if (state.mode === 'paused') drawPaused(ctx);
+  if (state.mode === 'aim' && state.tutorial) drawTutorial(ctx);
+  if (state.mode === 'replay') drawReplayBanner(ctx, state);
+}
+
+// The home crowd in the stands above and below the sheet: bundled-up
+// silhouettes with teal and orange scarves, bouncing when granite cracks.
+function drawCrowd(ctx, state, time) {
+  const bounce = state.excitement * 5;
+  for (const rowY of [97, 611]) {
+    for (let i = 0; i < 86; i++) {
+      const x = 44 + i * 14.2 + ((i * 29) % 7);
+      const bob = Math.abs(Math.sin(time / 300 + i * 1.37)) * (1.5 + bounce);
+      const y = rowY - bob;
+      ctx.fillStyle = ['#2a5a86', '#35709e', '#214e73', '#3d7ca8'][i % 4];
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fill();
+      ctx.fillStyle = i % 3 === 0 ? '#ff8a3d' : '#19c8b9';
+      ctx.fillRect(x - 5, y + 3.6, 10, 3.2); // scarf
+    }
+  }
+}
+
+// Replay: ghost stones re-run the last delivery, frame by frame, with a
+// fading ribbon tracing the delivered stone's whole journey.
+function drawReplay(ctx, state) {
+  const replay = state.lastReplay;
+  const idx = Math.min(replay.frames.length - 1, Math.floor(replay.t || 0));
+  const frame = replay.frames[idx];
+  ctx.save(); ctx.lineCap = 'round';
+  for (let i = 1; i <= idx; i++) {
+    const a = replay.frames[i - 1].at(-1), b = replay.frames[i].at(-1);
+    ctx.strokeStyle = `rgba(25,200,185,${0.12 + 0.5 * (i / replay.frames.length)})`;
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.restore();
+  for (const s of frame) if (!s.dead) drawStone(ctx, s, state);
+}
+
+function drawReplayBanner(ctx, state) {
+  const replay = state.lastReplay;
+  const frac = Math.min(1, (replay.t || 0) / replay.frames.length);
+  panel(ctx, 470, 118, 340, 58, 'rgba(6,22,40,.9)');
+  ctx.textAlign = 'center'; ctx.fillStyle = '#7fe7d8';
+  ctx.font = `800 19px ${SANS}`;
+  ctx.fillText('▶ REPLAY — last stone', VIEW.width / 2, 144);
+  roundRect(ctx, 500, 156, 280, 7, 4); ctx.fillStyle = '#16324f'; ctx.fill();
+  roundRect(ctx, 500, 156, 280 * frac, 7, 4); ctx.fillStyle = '#19c8b9'; ctx.fill();
+}
+
+// First-aim coach card: the four things a new skip must know, on the ice.
+function drawTutorial(ctx) {
+  panel(ctx, 52, 150, 330, 196, 'rgba(7,26,48,.93)');
+  ctx.textAlign = 'left'; ctx.fillStyle = '#7fe7d8';
+  ctx.font = `800 17px ${SANS}`;
+  ctx.fillText('SKIP’S FIRST STONE', 74, 182);
+  ctx.fillStyle = '#c9e4f6'; ctx.font = `500 15px ${SANS}`;
+  const rows = [
+    '1–4  call the shot: guard, draw,',
+    '       takeout or peel',
+    'Mouse  aim the dotted line',
+    'Wheel  set the weight',
+    'Q / E  choose the curl',
+    'Click  deliver — then hold to sweep!',
+    'V replays your last stone · T hides this',
+  ];
+  rows.forEach((r, i) => ctx.fillText(r, 74, 212 + i * 20));
 }
 
 function drawBackdrop(ctx, time) {
@@ -78,7 +147,7 @@ function buildIce() {
   c.restore();
 }
 
-function drawSheet(ctx) {
+function drawSheet(ctx, time = 0) {
   if (!iceLayer) buildIce();
   const { left, right, top, bottom, teeX, teeY } = SHEET;
   ctx.save();
@@ -87,6 +156,20 @@ function drawSheet(ctx) {
   ctx.fillStyle = '#cfe4f2'; ctx.fill();
   ctx.restore();
   ctx.drawImage(iceLayer, 0, 0);
+  // Aurora reflected in the polished ice, drifting slowly down-sheet.
+  ctx.save();
+  roundRect(ctx, left, top, right - left, bottom - top, 18); ctx.clip();
+  for (let band = 0; band < 3; band++) {
+    ctx.beginPath();
+    for (let x = left; x <= right; x += 24) {
+      const y = top + 90 + band * 150 +
+        Math.sin(x / 260 + time / 3400 + band * 1.9) * 26;
+      x === left ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = ['rgba(64,255,196,.10)', 'rgba(120,140,255,.08)', 'rgba(255,120,210,.06)'][band];
+    ctx.lineWidth = 34 - band * 7; ctx.lineCap = 'round'; ctx.stroke();
+  }
+  ctx.restore();
   // Boards.
   ctx.strokeStyle = '#123a5e'; ctx.lineWidth = 5;
   roundRect(ctx, left, top, right - left, bottom - top, 18); ctx.stroke();
@@ -108,6 +191,15 @@ function drawSheet(ctx) {
   roundRect(ctx, SHEET.hackX - 26, teeY - 7, 34, 14, 4); ctx.fill();
   ctx.fillStyle = 'rgba(39,75,109,.8)'; ctx.font = `700 12px ${SANS}`;
   ctx.fillText('HACK', SHEET.hackX - 9, teeY + 30);
+  // Supporters' banners hung on the far boards, swaying over the ice.
+  ctx.font = `800 13px ${SANS}`; ctx.textAlign = 'center';
+  const banners = [['GO AURORA', '#0b7d72'], ['HURRY HARD!', '#b34a12'], ['FROZEN LAKE CURLING CLUB', '#123a5e']];
+  banners.forEach(([text, color], i) => {
+    const x = 310 + i * 330, sway = Math.sin(time / 900 + i * 2) * 1.6;
+    ctx.fillStyle = color;
+    roundRect(ctx, x - 104, top + 8 + sway, 208, 23, 5); ctx.fill();
+    ctx.fillStyle = '#eaf6ff'; ctx.fillText(text, x, top + 24 + sway);
+  });
 }
 
 function drawHouse(ctx) {
@@ -298,8 +390,18 @@ function drawControlDeck(ctx, state) {
     ctx.fillStyle = '#eaf6ff'; ctx.font = `800 17px ${SANS}`;
     ctx.fillText(`TURN ${spin > 0 ? '↻ in-turn (curls down)' : '↺ out-turn (curls up)'}`, 540, y + 30);
     ctx.fillStyle = '#9fc6e8'; ctx.font = `600 14.5px ${SANS}`;
-    ctx.fillText('Mouse aims · wheel / W S sets weight · Q E turn · CLICK or SPACE delivers', 540, y + 56);
-    ctx.fillText('While it slides: hold mouse or SPACE to sweep — longer, straighter.', 540, y + 78);
+    ctx.fillText('Mouse aims · wheel / W S weight · Q E turn · CLICK delivers · hold to sweep', 540, y + 54);
+    // Shot-preset chips: the skip's call, one key each.
+    SHOT_PRESETS.forEach((preset, i) => {
+      const cx = 540 + i * 118, active = state.preset === preset.name;
+      roundRect(ctx, cx, y + 62, 108, 20, 10);
+      ctx.fillStyle = active ? '#19c8b9' : '#16324f'; ctx.fill();
+      ctx.strokeStyle = 'rgba(127,231,216,.5)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = active ? '#04222b' : '#c9e4f6';
+      ctx.font = `800 12.5px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText(`${preset.key} ${preset.name.toUpperCase()}`, cx + 54, y + 76);
+      ctx.textAlign = 'left';
+    });
   } else if (state.mode === 'slide') {
     ctx.fillStyle = '#eaf6ff'; ctx.font = `800 19px ${SANS}`;
     ctx.fillText(state.turnTeam === 0 ? 'Your stone is away — sweep it home!' : 'Ember delivers… watch the line.', 58, y + 36);
@@ -308,8 +410,12 @@ function drawControlDeck(ctx, state) {
       'The Ember skip called: “' + state.aiCall + '”', 58, y + 64);
   } else {
     ctx.fillStyle = '#9fc6e8'; ctx.font = `600 15px ${SANS}`;
-    ctx.fillText('H help · M mute · P pause · R restart match — a full game: 8 stones a side, hammer to the team that did not score.', 58, y + 52);
+    ctx.fillText('H help · M mute · P pause · R restart · V replay last stone — 8 stones a side, hammer to the team that did not score.', 58, y + 52);
   }
+  // Sound state, always visible in the deck corner.
+  ctx.textAlign = 'right'; ctx.font = `700 15px ${SANS}`;
+  ctx.fillStyle = isMuted() ? '#5b7a94' : '#7fe7d8';
+  ctx.fillText(isMuted() ? '♪̸ muted (M)' : '♪ sound on (M)', VIEW.width - 58, y + 78);
   ctx.textAlign = 'right'; ctx.fillStyle = '#ffd166';
   // Long rules calls shrink a touch so they never run off the deck.
   const note = state.commentary || '';
@@ -346,9 +452,9 @@ function drawMenu(ctx, state, time) {
 
 function drawHelp(ctx) {
   ctx.fillStyle = 'rgba(4,14,28,.62)'; ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  panel(ctx, 290, 120, 700, 480, 'rgba(7,26,48,.96)');
+  panel(ctx, 290, 104, 700, 512, 'rgba(7,26,48,.96)');
   ctx.textAlign = 'left'; ctx.fillStyle = '#eaf6ff';
-  ctx.font = `700 34px ${DISPLAY}`; ctx.fillText('How to play', 340, 176);
+  ctx.font = `700 34px ${DISPLAY}`; ctx.fillText('How to play', 340, 158);
   ctx.font = `500 17px ${SANS}`; ctx.fillStyle = '#c9e4f6';
   const rows = [
     ['Aim', 'Move the mouse — the dotted line is the stone’s true path, curl included.'],
@@ -360,14 +466,15 @@ function drawHelp(ctx) {
     ['Hammer', 'Last stone of the end. It passes to the team that did not score.'],
     ['Guards', 'Free-guard zone: an opposing guard may not be removed by the first'],
     ['', 'four stones of the end — try it and the guard is replaced, yours burned.'],
-    ['Keys', 'H help · M mute · P pause · R new match.'],
+    ['Presets', '1 guard · 2 draw · 3 takeout · 4 peel — the skip calls, you fine-tune.'],
+    ['Keys', 'H help · M mute · P pause · R new match · V replay · T coach card.'],
   ];
   rows.forEach(([k, v], i) => {
-    ctx.fillStyle = '#ffd166'; ctx.font = `800 16px ${SANS}`; ctx.fillText(k, 340, 222 + i * 34);
-    ctx.fillStyle = '#c9e4f6'; ctx.font = `500 16px ${SANS}`; ctx.fillText(v, 438, 222 + i * 34);
+    ctx.fillStyle = '#ffd166'; ctx.font = `800 16px ${SANS}`; ctx.fillText(k, 340, 204 + i * 34);
+    ctx.fillStyle = '#c9e4f6'; ctx.font = `500 16px ${SANS}`; ctx.fillText(v, 438, 204 + i * 34);
   });
   ctx.textAlign = 'center'; ctx.fillStyle = '#7fe7d8'; ctx.font = `700 17px ${SANS}`;
-  ctx.fillText('press H or click to return to the ice', VIEW.width / 2, 572);
+  ctx.fillText('press H or click to return to the ice', VIEW.width / 2, 592);
 }
 
 function drawEndSummary(ctx, state) {

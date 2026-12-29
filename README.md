@@ -14,9 +14,17 @@ ends, free-guard-zone rule, hog-line violations, end-by-end scorecard,
 synthesised WebAudio sound (slide rumble, granite clacks, brush swish) and
 three difficulties — all static files, fully offline, no network requests.
 
+Shot presets let you call the game like a skip — 1 guard, 2 draw,
+3 takeout, 4 peel set weight, line and turn in one key — a coach card
+teaches the first stone, V replays your last delivery frame by frame
+with its path ribbon, and a scarf-waving home crowd bounces in the
+stands whenever granite cracks, under banners and aurora reflected
+in the ice.
+
 Controls: mouse aims · wheel / W S weight · Q E turn · A D fine aim ·
-click / SPACE delivers · hold mouse / SPACE to sweep · H help · M mute ·
-P pause · R new match.
+1–4 shot presets · click / SPACE delivers · hold mouse / SPACE to
+sweep · V replay · T coach card · H help · M mute · P pause ·
+R new match.
 
 Rules calls (free-guard zone, hog-line violations) stay on the control
 deck until the next stone, so a burned stone never passes unexplained.

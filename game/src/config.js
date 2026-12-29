@@ -33,6 +33,20 @@ export const DIFFICULTY = {
   champion: { label: 'Champion', aimError: 0.0045, powerError: 7, plan: 1 },
 };
 
+// Shot presets a skip calls from the far end: one key (1-4) sets the
+// weight and a sensible starting line, then the player fine-tunes.
+// `aimY` is where the broom sits relative to the tee line, in pixels.
+export const SHOT_PRESETS = [
+  { key: '1', name: 'Guard', power: 318, aimY: -6, spin: 1,
+    blurb: 'park it in front of the house' },
+  { key: '2', name: 'Draw', power: 396, aimY: 14, spin: 1,
+    blurb: 'curl it onto the button' },
+  { key: '3', name: 'Takeout', power: 512, aimY: 0, spin: -1,
+    blurb: 'hit and stay' },
+  { key: '4', name: 'Peel', power: 598, aimY: -4, spin: 1,
+    blurb: 'blast the guard away' },
+];
+
 // Weight names a skip would call, by delivery speed in px/s. The bands
 // match the zones marked on the control deck's power meter.
 export function weightName(speed) {
