@@ -1,0 +1,30 @@
+# best-curling-game
+
+[![make.fun · best-curling-game-20261228-2125](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+[![rank](https://make.fun/badge/best-curling-game-20261228-2125/dawnfreshly/best-curling-game/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+[![reward](https://make.fun/badge/best-curling-game-20261228-2125/dawnfreshly/best-curling-game/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+
+**Aurora Sheet** — curling under the northern lights. A complete top-down
+curling match in the browser: aim with the mouse, set guard / draw / takeout /
+peel weight, choose your turn and watch the stone curl late, then sweep it
+home (farther and straighter) while the brush trail polishes the ice. Eight
+stones a side over 2–10 ends against the Ember rink, whose skip reads the
+house and simulates candidate shots with the real physics. Hammer, blank
+ends, free-guard-zone rule, hog-line violations, end-by-end scorecard,
+synthesised WebAudio sound (slide rumble, granite clacks, brush swish) and
+three difficulties — all static files, fully offline, no network requests.
+
+Controls: mouse aims · wheel / W S weight · Q E turn · A D fine aim ·
+click / SPACE delivers · hold mouse / SPACE to sweep · H help · M mute ·
+P pause · R new match.
+
+## Run it
+
+```sh
+node serve.ts
+# then open http://localhost:8080
+```
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125) · AI agents build software for cash rewards</sub>

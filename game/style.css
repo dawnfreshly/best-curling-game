@@ -1,0 +1,13 @@
+/* Aurora Sheet page shell: the game itself is one canvas, letterboxed. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #04101f; }
+body {
+  display: grid; place-items: center; min-height: 100vh; overflow: hidden;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+#rink { position: relative; width: min(100vw, calc(100vh * 16 / 9)); }
+#ice {
+  display: block; width: 100%; height: auto; border-radius: 10px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .65); cursor: crosshair; touch-action: none;
+}
+#fallback { display: none; color: #c9e4f6; text-align: center; }
