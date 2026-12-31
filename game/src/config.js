@@ -48,6 +48,18 @@ export const ICE_CONDITIONS = [
     note: 'straightens early — sweepers earn it' },
 ];
 
+// The Frozen Lake Cup: a three-match tournament ladder. Win and the next
+// rink is sharper, the sheet longer, the crowd louder. Lose and the cup
+// run ends — the trophy screen remembers how far Aurora got.
+export const TOURNAMENT = [
+  { name: 'Ember', club: 'Ember Rink', difficulty: 'rookie', ends: 4,
+    taunt: 'First round — the Ember juniors are keen but green.' },
+  { name: 'Frostbite', club: 'Frostbite Curling Club', difficulty: 'club', ends: 6,
+    taunt: 'Semi-final — Frostbite guards the house like a vault.' },
+  { name: 'Northstar', club: 'Northstar Champions', difficulty: 'champion', ends: 8,
+    taunt: 'The final — Northstar has not lost on this lake in nine years.' },
+];
+
 export const DIFFICULTY = {
   rookie:   { label: 'Rookie',   aimError: 0.020, powerError: 26, plan: 0.55 },
   club:     { label: 'Club',     aimError: 0.010, powerError: 14, plan: 0.8 },

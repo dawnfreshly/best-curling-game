@@ -1,7 +1,7 @@
 // Rendering: an aurora-lit sheet seen from above, granite stones with team
 // handles, brush trails, and a scoreboard in the sport's own spirit — ends,
 // hammer, stones in hand, and the running score always on screen.
-import { VIEW, SHEET, TEAMS, PHYSICS, SHOT_PRESETS, weightName } from './config.js';
+import { VIEW, SHEET, TEAMS, PHYSICS, SHOT_PRESETS, TOURNAMENT, weightName } from './config.js';
 import { predictPath, scoreHouse } from './physics.js';
 import { isMuted } from './audio.js';
 
@@ -9,7 +9,15 @@ const DISPLAY = '"Iowan Old Style", "Palatino Linotype", Georgia, serif';
 const SANS = '"Avenir Next", "Segoe UI", system-ui, sans-serif';
 let iceLayer = null;
 
+function oppName(state) {
+  return state.tournament ? TOURNAMENT[state.tournament.stage].name : TEAMS[1].name;
+}
+
 export function drawScene(ctx, state, time) {
+  ctx.save();
+  if (state.shake > 0.2) {
+    ctx.translate(Math.sin(time / 17) * state.shake, Math.cos(time / 13) * state.shake * 0.7);
+  }
   drawBackdrop(ctx, time);
   drawCrowd(ctx, state, time);
   drawSheet(ctx, time, state);
@@ -28,6 +36,20 @@ export function drawScene(ctx, state, time) {
   if (state.mode === 'paused') drawPaused(ctx);
   if (state.mode === 'aim' && state.tutorial) drawTutorial(ctx);
   if (state.mode === 'replay') drawReplayBanner(ctx, state);
+  drawConfetti(ctx, state);
+  ctx.restore();
+}
+
+function drawConfetti(ctx, state) {
+  for (const c of state.confetti || []) {
+    ctx.save();
+    ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+    ctx.globalAlpha = Math.max(0, Math.min(1, (c.life - c.age) / 0.8));
+    ctx.fillStyle = c.color;
+    ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
 }
 
 // The home crowd in the stands above and below the sheet: bundled-up
@@ -184,8 +206,7 @@ function drawSheet(ctx, time = 0, state = null) {
   ctx.strokeStyle = '#123a5e'; ctx.lineWidth = 5;
   roundRect(ctx, left, top, right - left, bottom - top, 18); ctx.stroke();
   ctx.fillStyle = 'rgba(18,58,94,.85)';
-  ctx.font = `700 15px ${SANS}`; ctx.textAlign = 'left';
-  ctx.fillText('A U R O R A   S H E E T   C L U B', left + 18, top + 26);
+  ctx.font = `700 15px ${SANS}`;
   ctx.textAlign = 'right';
   ctx.fillText('EST. ON A FROZEN LAKE', right - 18, bottom - 14);
   // Centre line, hog line, back line, tee line.
@@ -366,7 +387,7 @@ function drawScoreboard(ctx, state) {
     const x = 470 + i * 300;
     ctx.beginPath(); ctx.arc(x, y + 30, 13, 0, 7); ctx.fillStyle = team.handle; ctx.fill();
     ctx.fillStyle = '#eaf6ff'; ctx.font = `800 21px ${SANS}`; ctx.textAlign = 'left';
-    ctx.fillText(team.name.toUpperCase(), x + 22, y + 30);
+    ctx.fillText((i === 0 ? team.name : oppName(state)).toUpperCase(), x + 22, y + 30);
     ctx.font = `800 38px ${SANS}`; ctx.textAlign = 'right';
     ctx.fillText(String(state.scores[i]), x + 218, y + 42);
     ctx.textAlign = 'left'; ctx.font = `700 13px ${SANS}`; ctx.fillStyle = '#ffd166';
@@ -384,7 +405,7 @@ function drawScoreboard(ctx, state) {
   ctx.fillText(`END ${Math.min(state.end, state.endsTotal)} / ${state.endsTotal}`, VIEW.width - 58, y + 32);
   ctx.font = `700 15px ${SANS}`; ctx.fillStyle = '#9fc6e8';
   ctx.fillText(live.team === -1 ? 'house is blank' :
-    `${TEAMS[live.team].name} counting ${live.points}`, VIEW.width - 58, y + 58);
+    `${live.team === 0 ? TEAMS[0].name : oppName(state)} counting ${live.points}`, VIEW.width - 58, y + 58);
 }
 
 function drawControlDeck(ctx, state) {
@@ -462,6 +483,8 @@ function drawMenu(ctx, state, time) {
   ctx.fillText(`Difficulty: ${state.difficulty.toUpperCase()}   ·   Match: ${state.endsTotal} ends`, VIEW.width / 2, 436);
   ctx.fillStyle = '#9fc6e8'; ctx.font = `600 15px ${SANS}`;
   ctx.fillText('← → difficulty      ↑ ↓ match length', VIEW.width / 2, 464);
+  ctx.fillStyle = '#ffd166'; ctx.font = `800 18px ${SANS}`;
+  ctx.fillText('🏆 Press G — Frozen Lake Cup: Ember → Frostbite → Northstar', VIEW.width / 2, 494);
   const pulse = 0.75 + Math.sin(time / 320) * 0.25;
   ctx.globalAlpha = pulse;
   ctx.fillStyle = '#19c8b9'; ctx.font = `800 26px ${SANS}`;
@@ -488,6 +511,7 @@ function drawHelp(ctx) {
     ['Presets', '1 guard · 2 draw · 3 takeout · 4 peel — the skip calls, you fine-tune.'],
     ['Ice', 'The report changes every end: keen runs fast, heavy eats weight,'],
     ['', 'swingy bends late, frosty straightens. Presets re-weight for it.'],
+    ['Cup', 'G in the menu starts the Frozen Lake Cup — three rinks, rising stakes.'],
     ['Keys', 'H help · M mute · P pause · R new match · V replay · T coach card.'],
   ];
   rows.forEach(([k, v], i) => {
@@ -522,28 +546,44 @@ function drawEndSummary(ctx, state) {
     ctx.fillStyle = '#9fc6e8';
   }
   ctx.fillStyle = '#eaf6ff'; ctx.font = `800 21px ${SANS}`;
-  ctx.fillText(`Aurora ${state.scores[0]} — ${state.scores[1]} Ember`, VIEW.width / 2, 452);
+  ctx.fillText(`Aurora ${state.scores[0]} — ${state.scores[1]} ${oppName(state)}`, VIEW.width / 2, 452);
   ctx.fillStyle = '#7fe7d8'; ctx.font = `700 16px ${SANS}`;
   ctx.fillText('click or ENTER for the next end', VIEW.width / 2, 480);
 }
 
 function drawMatchEnd(ctx, state) {
   ctx.fillStyle = 'rgba(4,14,28,.5)'; ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  panel(ctx, 350, 170, 580, 380, 'rgba(7,26,48,.95)');
+  panel(ctx, 350, 160, 580, 400, 'rgba(7,26,48,.95)');
   const won = state.scores[0] > state.scores[1];
   const tied = state.scores[0] === state.scores[1];
+  const cupWon = state.tournament && won && state.tournament.stage === TOURNAMENT.length - 1;
   ctx.textAlign = 'center';
   ctx.fillStyle = won ? '#7fe7d8' : '#ffb27f'; ctx.font = `700 46px ${DISPLAY}`;
-  ctx.fillText(tied ? 'Honours even' : won ? 'Aurora takes the match!' : 'Ember takes the match', VIEW.width / 2, 248);
+  ctx.fillText(cupWon ? '🏆 Aurora lifts the Cup!' :
+    tied ? 'Honours even' : won ? 'Aurora takes the match!' : `${oppName(state)} takes the match`, VIEW.width / 2, 248);
+  if (state.tournament) {
+    ctx.fillStyle = '#ffd166'; ctx.font = `800 17px ${SANS}`;
+    ctx.fillText(cupWon ? 'Frozen Lake Cup champions — Northstar dethroned at last' :
+      `Frozen Lake Cup · ${TOURNAMENT[state.tournament.stage].club} · round ${state.tournament.stage + 1} of 3`,
+      VIEW.width / 2, 278);
+  }
   ctx.fillStyle = '#eaf6ff'; ctx.font = `800 34px ${SANS}`;
-  ctx.fillText(`${state.scores[0]} — ${state.scores[1]}`, VIEW.width / 2, 304);
+  ctx.fillText(`${state.scores[0]} — ${state.scores[1]}`, VIEW.width / 2, 322);
   ctx.fillStyle = '#c9e4f6'; ctx.font = `500 17px ${SANS}`;
   const s = state.stats;
-  ctx.fillText(`Your draws in the house: ${s.drawsIn} · takeouts made: ${s.takeouts}`, VIEW.width / 2, 356);
-  ctx.fillText(`Stones swept home: ${s.swept} · biggest end: ${s.biggestEnd} points`, VIEW.width / 2, 386);
-  ctx.fillText(won ? 'The aurora dances for the home rink.' : 'Shake hands, good curling — the rematch is yours to call.', VIEW.width / 2, 432);
+  ctx.fillText(`Your draws in the house: ${s.drawsIn} · takeouts made: ${s.takeouts}`, VIEW.width / 2, 368);
+  ctx.fillText(`Stones swept home: ${s.swept} · biggest end: ${s.biggestEnd} points`, VIEW.width / 2, 396);
+  // Skip's report card: house percentage graded like a real rink would.
+  const pct = s.stones ? Math.round(100 * (s.inHouse || 0) / s.stones) : 0;
+  const grade = pct >= 55 ? 'S' : pct >= 42 ? 'A' : pct >= 30 ? 'B' : pct >= 18 ? 'C' : 'D';
+  ctx.fillStyle = '#ffd166'; ctx.font = `800 19px ${SANS}`;
+  ctx.fillText(`Skip grade ${grade} — ${pct}% of your stones finished in the house`, VIEW.width / 2, 428);
+  ctx.fillStyle = '#c9e4f6'; ctx.font = `500 17px ${SANS}`;
+  ctx.fillText(won ? 'The aurora dances for the home rink.' : 'Shake hands, good curling — the rematch is yours to call.', VIEW.width / 2, 458);
   ctx.fillStyle = '#19c8b9'; ctx.font = `800 22px ${SANS}`;
-  ctx.fillText('CLICK or ENTER for a rematch', VIEW.width / 2, 496);
+  const next = state.tournament && won && state.tournament.stage < TOURNAMENT.length - 1;
+  ctx.fillText(next ? `CLICK — next round vs ${TOURNAMENT[state.tournament.stage + 1].name}` :
+    'CLICK or ENTER for a rematch', VIEW.width / 2, 496);
 }
 
 function drawPaused(ctx) {

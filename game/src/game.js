@@ -1,7 +1,7 @@
 // Aurora Sheet — match flow and input. You skip Aurora against the Ember
 // rink over a set number of ends, eight stones a side, hammer to the team
 // that did not score. Aim, weight, turn, delivery, sweeping, scoring.
-import { VIEW, SHEET, TEAMS, PHYSICS, SHOT_PRESETS, ICE_CONDITIONS, weightName } from './config.js';
+import { VIEW, SHEET, TEAMS, PHYSICS, SHOT_PRESETS, ICE_CONDITIONS, TOURNAMENT, weightName } from './config.js';
 import { makeStone, stepStones, scoreHouse, shotStone, anyMoving, stoneSpeed, setIce } from './physics.js';
 import { chooseShot } from './ai.js';
 import { drawScene } from './render.js';
@@ -22,14 +22,35 @@ const state = {
   aiTimer: 0, guardSnapshot: null, hitThisShot: false, mouseDown: false, spaceDown: false,
   preset: null, tutorial: true, excitement: 0, ice: ICE_CONDITIONS[0],
   replay: null, lastReplay: null, replayReturn: null,
+  tournament: null, shake: 0, confetti: [],
 };
+
+// Who Aurora faces: the cup ladder renames the orange rink each round.
+export function opponentName() {
+  return state.tournament ? TOURNAMENT[state.tournament.stage].name : TEAMS[1].name;
+}
+function teamName(i) { return i === 0 ? TEAMS[0].name : opponentName(); }
 window.__aurora = state; // handy for play-testing in the console
 
 function newMatch() {
   state.scores = [0, 0]; state.endScores = []; state.end = 1;
   state.hammer = rng() < 0.5 ? 0 : 1;
-  state.stats = { drawsIn: 0, takeouts: 0, swept: 0, biggestEnd: 0 };
+  state.stats = { drawsIn: 0, takeouts: 0, swept: 0, biggestEnd: 0, stones: 0, inHouse: 0 };
   startEnd();
+}
+
+// Frozen Lake Cup: three rinks, rising difficulty and match length.
+// Press G in the menu; winning advances, losing ends the run.
+function startTournament() {
+  state.tournament = { stage: 0, wins: 0 };
+  applyTournamentStage();
+}
+function applyTournamentStage() {
+  const round = TOURNAMENT[state.tournament.stage];
+  state.difficulty = round.difficulty;
+  state.endsTotal = round.ends;
+  newMatch();
+  state.commentary = round.taunt;
 }
 
 function startEnd() {
@@ -47,7 +68,7 @@ function startEnd() {
     state.ice = next;
   }
   setIce(state.ice);
-  state.message = `End ${state.end} — ${TEAMS[state.hammer].name} has the hammer`;
+  state.message = `End ${state.end} — ${teamName(state.hammer)} has the hammer`;
   state.commentary = `Ice report: ${state.ice.name.toLowerCase()} — ${state.ice.note}.`;
   beginTurn();
 }
@@ -63,7 +84,7 @@ function beginTurn() {
     state.mode = 'aiThink'; state.aiTimer = 1.15;
     const shot = chooseShot(state.stones, 1, left, state.difficulty, rng);
     state.aim = shot; state.aiCall = shot.call;
-    state.message = `Ember stone ${state.thrown[1] + 1} of 8 — “${shot.call}”`;
+    state.message = `${opponentName()} stone ${state.thrown[1] + 1} of 8 — “${shot.call}”`;
   }
   refreshShotStone();
 }
@@ -85,7 +106,7 @@ function deliver(team, angle, power, spin) {
   state.thrown[team]++;
   state.mode = 'slide';
   state.trail = [{ x: stone.x, y: stone.y, age: 0 }];
-  state.message = `${TEAMS[team].name} delivers — ${weightName(power).toLowerCase()}`;
+  state.message = `${teamName(team)} delivers — ${weightName(power).toLowerCase()}`;
 }
 
 function snapshotReplay() {
@@ -127,16 +148,19 @@ function finishShot() {
     ruling = 'Hogged it — short of the hog line, stone removed.';
     chime(false);
   }
-  if (stone.team === 0 && !stone.dead) {
-    const d = Math.hypot(stone.x - SHEET.teeX, stone.y - SHEET.teeY);
-    if (d <= SHEET.houseR + SHEET.stoneR) state.stats.drawsIn++;
-    if (stone.swept > 0.4) state.stats.swept++;
+  if (stone.team === 0) {
+    state.stats.stones++;
+    if (!stone.dead) {
+      const d = Math.hypot(stone.x - SHEET.teeX, stone.y - SHEET.teeY);
+      if (d <= SHEET.houseR + SHEET.stoneR) { state.stats.drawsIn++; state.stats.inHouse++; }
+      if (stone.swept > 0.4) state.stats.swept++;
+    }
   }
   refreshShotStone();
   const live = scoreHouse(state.stones);
   if (state.thrown[0] + state.thrown[1] >= 16) return finishEnd(live);
   state.commentary = ruling || (live.team === -1 ? 'House still blank.' :
-    `${TEAMS[live.team].name} lying ${live.points}.`);
+    `${teamName(live.team)} lying ${live.points}.`);
   state.turnTeam = 1 - state.turnTeam;
   beginTurn();
 }
@@ -152,8 +176,9 @@ function finishEnd(live) {
   state.endScores[state.end - 1] = row;
   state.lastEnd = { end: state.end, team: live.team, points: live.points };
   state.mode = 'endSummary';
-  state.message = live.team === -1 ? 'Blank end' : `${TEAMS[live.team].name} scores ${live.points}`;
+  state.message = live.team === -1 ? 'Blank end' : `${teamName(live.team)} scores ${live.points}`;
   chime(live.team === 0);
+  if (live.team === 0 && live.points >= 2) launchConfetti(live.points);
 }
 
 function nextEnd() {
@@ -165,6 +190,10 @@ function nextEnd() {
     }
     state.mode = 'matchEnd';
     state.message = 'Match complete — good curling';
+    if (state.tournament && state.scores[0] > state.scores[1]) {
+      state.tournament.wins++;
+      launchConfetti(4);
+    }
     return;
   }
   state.end++;
@@ -183,6 +212,11 @@ function update(dt, time) {
   state.brushMarks = state.brushMarks.filter((m) => m.age < 14);
   for (const t of state.trail) t.age += dt;
   state.excitement = Math.max(0, state.excitement - dt * 0.45);
+  state.shake = Math.max(0, state.shake - dt * 26);
+  for (const c of state.confetti) {
+    c.age += dt; c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 130 * dt; c.rot += c.vr * dt;
+  }
+  state.confetti = state.confetti.filter((c) => c.age < c.life && c.y < VIEW.height + 20);
 
   if (state.mode === 'replay' && state.lastReplay) {
     state.lastReplay.t = (state.lastReplay.t || 0) + dt * 42; // frames per second
@@ -209,6 +243,7 @@ function update(dt, time) {
       if (stone.team === 0 && e.force > 120) state.stats.takeouts++;
       burst(e.x, e.y, '#ffffff', Math.min(16, 4 + e.force / 22));
       state.excitement = Math.min(1, state.excitement + e.force / 320);
+      if (e.force > 200) state.shake = Math.min(7, e.force / 55);
       if (e.force > 240) state.commentary = 'What a crack of granite!';
     }
   }
@@ -226,6 +261,21 @@ function update(dt, time) {
     setSlide(stoneSpeed(stone), state.sweeping);
   }
   if (!anyMoving(state.stones)) finishShot();
+}
+
+// Paper snow over the sheet when Aurora steals a big end or lifts the cup.
+function launchConfetti(power) {
+  const colors = ['#19c8b9', '#ffd166', '#ff9de2', '#8fd0ff', '#ffffff'];
+  for (let i = 0; i < 40 + power * 22; i++) {
+    state.confetti.push({
+      x: 200 + rng() * 880, y: -20 - rng() * 160,
+      vx: -40 + rng() * 80, vy: 40 + rng() * 90,
+      rot: rng() * 6.28, vr: -4 + rng() * 8,
+      w: 5 + rng() * 6, h: 3 + rng() * 4,
+      color: colors[i % colors.length], age: 0, life: 3.4 + rng(),
+    });
+  }
+  state.excitement = 1;
 }
 
 function burst(x, y, color, n) {
@@ -268,7 +318,16 @@ function press() {
   if (state.mode === 'menu') return newMatch();
   if (state.mode === 'help') { state.mode = state.returnMode || 'aim'; return; }
   if (state.mode === 'endSummary') return nextEnd();
-  if (state.mode === 'matchEnd') { state.mode = 'menu'; demoSheet(); return; }
+  if (state.mode === 'matchEnd') {
+    // Cup run: a win climbs the ladder, a loss (or the trophy) ends it.
+    if (state.tournament && state.scores[0] > state.scores[1] &&
+        state.tournament.stage < TOURNAMENT.length - 1) {
+      state.tournament.stage++;
+      return applyTournamentStage();
+    }
+    state.tournament = null;
+    state.mode = 'menu'; demoSheet(); return;
+  }
   if (state.mode === 'replay') return endReplay();
   if (state.mode === 'aim') {
     state.tutorial = false;
@@ -293,6 +352,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'v') { if (state.mode === 'replay') endReplay(); else startReplay(); }
   if (k === 't') state.tutorial = !state.tutorial;
   if (state.mode === 'menu') {
+    if (k === 'g') return startTournament();
     const levels = ['rookie', 'club', 'champion'];
     let i = levels.indexOf(state.difficulty);
     if (k === 'arrowright') state.difficulty = levels[Math.min(2, i + 1)];
@@ -375,9 +435,12 @@ function demoSheet() {
 function stageShot(name) {
   demoSheet();
   if (name === 'cover') {
-    state.mode = 'aim'; state.tutorial = true; state.excitement = 0.55;
+    state.mode = 'aim'; state.tutorial = false; state.excitement = 0.55;
     applyPreset(SHOT_PRESETS[1]); // draw call, re-weighted for swingy ice
     state.commentary = 'Swingy ice — play the draw wide, skip!';
+    // Fresh brush work down the centre line, still shining on the pebble.
+    for (const m of state.brushMarks) m.age *= 0.25;
+    for (const t of state.trail) t.age *= 0.3;
   }
   if (name === 'aim') {
     state.mode = 'aim'; state.aim = { angle: -0.02, power: 505, spin: -1 };
@@ -408,6 +471,15 @@ function stageShot(name) {
     state.message = 'Replay — the draw that stole the end';
     state.commentary = 'Watch it curl behind the guard…';
     state.excitement = 0.8;
+  }
+  if (name === 'cup') {
+    // Staged trophy moment: Aurora lifts the Frozen Lake Cup.
+    state.tournament = { stage: 2, wins: 3 };
+    state.mode = 'matchEnd'; state.scores = [7, 5]; state.endsTotal = 8;
+    state.stats = { drawsIn: 21, takeouts: 9, swept: 14, biggestEnd: 3, stones: 64, inHouse: 21 };
+    state.message = 'Frozen Lake Cup — Aurora champions';
+    launchConfetti(5);
+    for (const c of state.confetti) { c.y += 180 + (c.x % 220); c.age = 0.6; }
   }
   if (name === 'score') {
     state.mode = 'endSummary';
