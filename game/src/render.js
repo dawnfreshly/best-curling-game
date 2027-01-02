@@ -26,7 +26,10 @@ export function drawScene(ctx, state, time) {
   if (state.mode === 'replay' && state.lastReplay) drawReplay(ctx, state);
   else for (const s of state.stones) if (!s.dead) drawStone(ctx, s, state);
   if (state.delivered && state.delivered.moving) drawSweepers(ctx, state, time);
+  drawCountingBadges(ctx, state);
   drawParticles(ctx, state);
+  if (state.skipEye !== false && !state.tutorial &&
+      ['aim', 'slide', 'aiThink'].includes(state.mode)) drawSkipsEye(ctx, state);
   drawScoreboard(ctx, state);
   drawControlDeck(ctx, state);
   if (state.mode === 'menu') drawMenu(ctx, state, time);
@@ -38,6 +41,112 @@ export function drawScene(ctx, state, time) {
   if (state.mode === 'replay') drawReplayBanner(ctx, state);
   drawConfetti(ctx, state);
   ctx.restore();
+}
+
+// Stones in the house, nearest the button first. `counting` marks the
+// run that would score if the end stopped now (the winner's prefix).
+function countingStones(state) {
+  const sorted = state.stones.filter((s) => !s.dead)
+    .map((s) => ({ s, d: Math.hypot(s.x - SHEET.teeX, s.y - SHEET.teeY) }))
+    .filter((e) => e.d <= SHEET.houseR + SHEET.stoneR)
+    .sort((a, b) => a.d - b.d);
+  let counting = true;
+  sorted.forEach((e, i) => {
+    if (i > 0 && e.s.team !== sorted[0].s.team) counting = false;
+    e.counting = counting;
+    e.rank = i + 1;
+  });
+  return sorted;
+}
+
+// Numbered badges on the counting stones, on the sheet itself, so a
+// glance at the house says who is lying what — no measuring by eye.
+function drawCountingBadges(ctx, state) {
+  if (state.mode === 'replay') return;
+  for (const e of countingStones(state)) {
+    if (!e.counting) continue;
+    const x = e.s.x + SHEET.stoneR - 2, y = e.s.y - SHEET.stoneR + 2;
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, 7);
+    ctx.fillStyle = '#ffd166'; ctx.fill();
+    ctx.strokeStyle = '#7a5200'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#3a2a00'; ctx.font = `800 11px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.fillText(String(e.rank), x, y + 4);
+  }
+}
+
+// The skip's eye: a magnified house in the corner of the sheet while you
+// aim or sweep — every stone in the rings, the counting order with real
+// distances to the button (28px = 1ft), and, while aiming, an ✕ where
+// the called shot would come to rest. Press Z to hide it.
+function drawSkipsEye(ctx, state) {
+  const x = 48, y = 376, w = 328, h = 216;
+  panel(ctx, x, y, w, h, 'rgba(6,22,40,.92)');
+  ctx.textAlign = 'left'; ctx.fillStyle = '#7fe7d8';
+  ctx.font = `800 15px ${SANS}`;
+  ctx.fillText('◎ SKIP’S EYE — the house, up close', x + 16, y + 28);
+  const cx = x + 100, cy = y + 118, scale = 70 / (SHEET.houseR + SHEET.stoneR);
+  ctx.save();
+  roundRect(ctx, x + 8, y + 40, w - 16, h - 68, 10); ctx.clip();
+  ctx.fillStyle = '#dceef7'; ctx.fillRect(x + 8, y + 40, w - 16, h - 68);
+  const rings = [[SHEET.houseR, '#2b6cb0'], [SHEET.eightR, '#f4fafd'],
+    [SHEET.fourR, '#d64550'], [SHEET.buttonR, '#f7fafc']];
+  for (const [r, color] of rings) {
+    ctx.beginPath(); ctx.arc(cx, cy, r * scale, 0, 7);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.strokeStyle = 'rgba(20,50,80,.35)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, 7); ctx.fillStyle = '#123a5e'; ctx.fill();
+  const zoom = (px, py) => ({ x: cx + (px - SHEET.teeX) * scale, y: cy + (py - SHEET.teeY) * scale });
+  for (const s of state.stones) {
+    if (s.dead) continue;
+    const p = zoom(s.x, s.y);
+    if (p.x < x || p.x > x + w || p.y < y + 36 || p.y > y + h) continue;
+    ctx.beginPath(); ctx.arc(p.x, p.y, SHEET.stoneR * scale + 1.5, 0, 7);
+    ctx.fillStyle = '#5b6774'; ctx.fill();
+    ctx.strokeStyle = 'rgba(15,25,40,.6)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.arc(p.x, p.y, 4.6, 0, 7);
+    ctx.fillStyle = TEAMS[s.team].handle; ctx.fill();
+  }
+  if (state.mode === 'aim') {
+    const rest = predictPath(state.aim.angle, state.aim.power, state.aim.spin, false).rest;
+    const p = zoom(rest.x, rest.y);
+    if (Math.hypot(rest.x - SHEET.teeX, rest.y - SHEET.teeY) <= SHEET.houseR + 60) {
+      ctx.strokeStyle = '#0b7d72'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      line(ctx, p.x - 7, p.y - 7, p.x + 7, p.y + 7, '#0b7d72', 2.5);
+      line(ctx, p.x + 7, p.y - 7, p.x - 7, p.y + 7, '#0b7d72', 2.5);
+      ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, 7);
+      ctx.strokeStyle = 'rgba(11,125,114,.75)'; ctx.lineWidth = 1.8; ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // Counting order, with distances a skip would call out.
+  const order = countingStones(state);
+  const lx = x + 196;
+  ctx.font = `800 12px ${SANS}`; ctx.fillStyle = '#5b7a94';
+  ctx.fillText('LYING', lx, y + 62);
+  if (!order.length) {
+    ctx.font = `600 13px ${SANS}`; ctx.fillStyle = '#33506e';
+    ctx.fillText('house is', lx, y + 88);
+    ctx.fillText('blank', lx, y + 106);
+  }
+  order.slice(0, 5).forEach((e, i) => {
+    const ly = y + 84 + i * 24;
+    ctx.beginPath(); ctx.arc(lx + 7, ly - 4, 7, 0, 7);
+    ctx.fillStyle = e.counting ? '#ffd166' : '#33506e'; ctx.fill();
+    ctx.fillStyle = e.counting ? '#3a2a00' : '#c9e4f6';
+    ctx.font = `800 10px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText(String(e.rank), lx + 7, ly);
+    ctx.textAlign = 'left';
+    ctx.beginPath(); ctx.arc(lx + 26, ly - 4, 5.5, 0, 7);
+    ctx.fillStyle = TEAMS[e.s.team].handle; ctx.fill();
+    ctx.fillStyle = e.counting ? '#123a5e' : '#5b7a94';
+    ctx.font = `${e.counting ? '800' : '600'} 13px ${SANS}`;
+    const name = e.s.team === 0 ? 'AUR' : oppName(state).slice(0, 3).toUpperCase();
+    ctx.fillText(`${name} ${(e.d / 28).toFixed(1)}ft`, lx + 38, ly);
+  });
+  ctx.fillStyle = '#7d9dbd'; ctx.font = `600 11.5px ${SANS}`;
+  ctx.fillText(state.mode === 'aim' ? '✕ = where your shot rests · Z hides' : 'Z hides the skip’s eye',
+    x + 16, y + h - 12);
 }
 
 function drawConfetti(ctx, state) {
@@ -494,9 +603,9 @@ function drawMenu(ctx, state, time) {
 
 function drawHelp(ctx) {
   ctx.fillStyle = 'rgba(4,14,28,.62)'; ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  panel(ctx, 290, 104, 700, 512, 'rgba(7,26,48,.96)');
+  panel(ctx, 290, 78, 700, 528, 'rgba(7,26,48,.96)');
   ctx.textAlign = 'left'; ctx.fillStyle = '#eaf6ff';
-  ctx.font = `700 34px ${DISPLAY}`; ctx.fillText('How to play', 340, 158);
+  ctx.font = `700 34px ${DISPLAY}`; ctx.fillText('How to play', 340, 132);
   ctx.font = `500 17px ${SANS}`; ctx.fillStyle = '#c9e4f6';
   const rows = [
     ['Aim', 'Move the mouse — the dotted line is the stone’s true path, curl included.'],
@@ -512,11 +621,13 @@ function drawHelp(ctx) {
     ['Ice', 'The report changes every end: keen runs fast, heavy eats weight,'],
     ['', 'swingy bends late, frosty straightens. Presets re-weight for it.'],
     ['Cup', 'G in the menu starts the Frozen Lake Cup — three rinks, rising stakes.'],
-    ['Keys', 'H help · M mute · P pause · R new match · V replay · T coach card.'],
+    ['Skip’s eye', 'The magnified house (bottom-left) numbers the counting stones'],
+    ['', 'and calls their distance to the button. ✕ marks your resting spot.'],
+    ['Keys', 'H help · M mute · P pause · R new match · V replay · T coach · Z eye.'],
   ];
   rows.forEach(([k, v], i) => {
-    ctx.fillStyle = '#ffd166'; ctx.font = `800 15px ${SANS}`; ctx.fillText(k, 340, 196 + i * 29);
-    ctx.fillStyle = '#c9e4f6'; ctx.font = `500 15px ${SANS}`; ctx.fillText(v, 438, 196 + i * 29);
+    ctx.fillStyle = '#ffd166'; ctx.font = `800 15px ${SANS}`; ctx.fillText(k, 340, 170 + i * 27);
+    ctx.fillStyle = '#c9e4f6'; ctx.font = `500 15px ${SANS}`; ctx.fillText(v, 438, 170 + i * 27);
   });
   ctx.textAlign = 'center'; ctx.fillStyle = '#7fe7d8'; ctx.font = `700 17px ${SANS}`;
   ctx.fillText('press H or click to return to the ice', VIEW.width / 2, 592);

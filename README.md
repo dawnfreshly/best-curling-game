@@ -35,10 +35,16 @@ sweepers decide. Drag and curl truly change for both rinks (the aim
 preview and the Ember skip read the same ice), the sheet takes the
 report's tint, and the shot presets re-weight themselves for it.
 
+The **skip's eye** (Z) magnifies the house in the corner of the sheet
+while you aim and sweep: the counting stones wear numbered badges on
+the ice, the panel calls the lying order with each stone's distance to
+the button in feet, and an ✕ marks where your called shot would come
+to rest — so you read the house like a skip, not by squinting.
+
 Controls: mouse aims · wheel / W S weight · Q E turn · A D fine aim ·
 1–4 shot presets · click / SPACE delivers · hold mouse / SPACE to
-sweep · G Frozen Lake Cup · V replay · T coach card · H help ·
-M mute · P pause · R new match.
+sweep · G Frozen Lake Cup · V replay · T coach card · Z skip's eye ·
+H help · M mute · P pause · R new match.
 
 Rules calls (free-guard zone, hog-line violations) stay on the control
 deck until the next stone, so a burned stone never passes unexplained.

@@ -22,7 +22,7 @@ const state = {
   aiTimer: 0, guardSnapshot: null, hitThisShot: false, mouseDown: false, spaceDown: false,
   preset: null, tutorial: true, excitement: 0, ice: ICE_CONDITIONS[0],
   replay: null, lastReplay: null, replayReturn: null,
-  tournament: null, shake: 0, confetti: [],
+  tournament: null, shake: 0, confetti: [], skipEye: true,
 };
 
 // Who Aurora faces: the cup ladder renames the orange rink each round.
@@ -351,6 +351,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'r') { state.mode = 'menu'; demoSheet(); }
   if (k === 'v') { if (state.mode === 'replay') endReplay(); else startReplay(); }
   if (k === 't') state.tutorial = !state.tutorial;
+  if (k === 'z') state.skipEye = !state.skipEye;
   if (state.mode === 'menu') {
     if (k === 'g') return startTournament();
     const levels = ['rookie', 'club', 'champion'];
@@ -449,7 +450,7 @@ function stageShot(name) {
     state.commentary = 'Hit and stay, skip!';
   }
   if (name === 'sweep') {
-    state.mode = 'slide'; state.turnTeam = 0; state.mouseDown = true;
+    state.mode = 'slide'; state.turnTeam = 0; state.mouseDown = true; state.tutorial = false;
     const s = place(0, 700, SHEET.teeY - 26, 1.1);
     s.vx = 265; s.vy = 14; s.spin = 1; s.moving = true;
     state.delivered = s; state.thrown = [6, 5];
@@ -476,6 +477,7 @@ function stageShot(name) {
     // Staged trophy moment: Aurora lifts the Frozen Lake Cup.
     state.tournament = { stage: 2, wins: 3 };
     state.mode = 'matchEnd'; state.scores = [7, 5]; state.endsTotal = 8;
+    state.end = 8; state.thrown = [8, 8];
     state.stats = { drawsIn: 21, takeouts: 9, swept: 14, biggestEnd: 3, stones: 64, inHouse: 21 };
     state.message = 'Frozen Lake Cup — Aurora champions';
     launchConfetti(5);
